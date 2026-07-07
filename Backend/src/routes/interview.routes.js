@@ -11,10 +11,7 @@ const authMiddleware=require("../middlewares/auth.middlewares");
  * @description Generate interview report based on resume and job description
  * @access Private (Requires authentication)
  */
-
-// We will use authMiddleware to protect this route and allow only authenticated users to access it
-// We will use upload.single('resume') to handle file upload and expect the file field name to be 'resume' 
-interviewRouter.post('/',authMiddleware.authUser,upload.single('resume'), interviewController.generateInterviewReportController);
+interviewRouter.post('/', authMiddleware.authUser, upload.single('resume'), interviewController.generateInterviewReportController);
 
 /**
  * @route POST /api/interview/resume-pdf
@@ -23,6 +20,53 @@ interviewRouter.post('/',authMiddleware.authUser,upload.single('resume'), interv
  */
 interviewRouter.post('/resume-pdf', authMiddleware.authUser, upload.single('resume'), interviewController.generateResumePdfController);
 
+/**
+ * @route GET /api/interview
+ * @description Get all interview reports for the authenticated user
+ * @access Private
+ */
+interviewRouter.get('/', authMiddleware.authUser, interviewController.getAllReportsController);
 
+/**
+ * @route GET /api/interview/report/:interviewId
+ * @description Get a specific interview report by ID
+ * @access Private
+ */
+interviewRouter.get('/report/:interviewId', authMiddleware.authUser, interviewController.getReportByIdController);
 
- module.exports=interviewRouter;
+/**
+ * @route POST /api/interview/mock/start
+ * @description Start a new mock interview session
+ * @access Private
+ */
+interviewRouter.post('/mock/start', authMiddleware.authUser, interviewController.startMockInterviewController);
+
+/**
+ * @route POST /api/interview/mock/answer
+ * @description Submit a candidate answer for mock interview question evaluation
+ * @access Private
+ */
+interviewRouter.post('/mock/answer', authMiddleware.authUser, interviewController.submitMockAnswerController);
+
+/**
+ * @route POST /api/interview/mock/complete
+ * @description Complete the mock interview session
+ * @access Private
+ */
+interviewRouter.post('/mock/complete', authMiddleware.authUser, interviewController.completeMockInterviewController);
+
+/**
+ * @route GET /api/interview/mock/history
+ * @description Get all completed mock interviews for the user
+ * @access Private
+ */
+interviewRouter.get('/mock/history', authMiddleware.authUser, interviewController.getMockHistoryController);
+
+/**
+ * @route GET /api/interview/mock/:mockId
+ * @description Get details of a specific mock interview session
+ * @access Private
+ */
+interviewRouter.get('/mock/:mockId', authMiddleware.authUser, interviewController.getMockByIdController);
+
+module.exports=interviewRouter;
