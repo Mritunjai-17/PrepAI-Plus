@@ -1,5 +1,5 @@
 const pdfParse = require("pdf-parse");
-const { generateInterviewReport, evaluateMockAnswer, generateResumePdf }=require("../services/ai.service");
+const { generateInterviewReport, evaluateMockAnswer, generateResumeHtml, generateResumePdf }=require("../services/ai.service");
 const interviewReportmodel=require("../models/interviewReport.model");
 const MockInterviewModel = require("../models/mockInterview.model");
 
@@ -105,6 +105,53 @@ async function generateResumePdfController(req, res) {
         console.error("Error generating resume PDF:", error);
         res.status(500).json({ 
             message: "Error generating resume PDF", 
+            error: error.message 
+        });
+    }
+}
+
+async function generateResumeHtmlController(req, res) {
+    try {
+        const { jobDescription, selfDescription = "", resume: resumeFromBody = "" } = req.body;
+
+        let resumeContent = "";
+
+        if (req.file?.buffer) {
+            const parsedResume = await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText();
+            if (typeof parsedResume === "string") {
+                resumeContent = parsedResume;
+            } else if (parsedResume && typeof parsedResume.text === "string") {
+                resumeContent = parsedResume.text;
+            }
+        }
+
+        if (!resumeContent && typeof resumeFromBody === "string") {
+            resumeContent = resumeFromBody;
+        }
+
+        if (!jobDescription || typeof jobDescription !== "string") {
+            return res.status(400).json({ message: "jobDescription is required" });
+        }
+
+        if (!resumeContent && !selfDescription) {
+            return res.status(400).json({ message: "Either resume file/text or selfDescription is required" });
+        }
+
+        console.log("Generating tailored resume HTML...");
+        const result = await generateResumeHtml({
+            resume: resumeContent,
+            jobDescription,
+            selfDescription,
+        });
+
+        res.status(200).json({
+            message: "Resume HTML generated successfully",
+            html: result.html
+        });
+    } catch (error) {
+        console.error("Error generating resume HTML:", error);
+        res.status(500).json({ 
+            message: "Error generating resume HTML", 
             error: error.message 
         });
     }
@@ -304,6 +351,7 @@ async function getMockByIdController(req, res) {
 module.exports = {
     generateInterviewReportController,
     generateResumePdfController,
+    generateResumeHtmlController,
     getAllReportsController,
     getReportByIdController,
     startMockInterviewController,

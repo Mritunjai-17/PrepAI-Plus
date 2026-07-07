@@ -142,6 +142,27 @@ export const generateResumePdf = async ({ jobDescription, selfDescription, resum
     }
 }
 
+/**
+ * @description Service to generate tailored resume HTML string
+ */
+export const generateResumeHtml = async ({ jobDescription, selfDescription, resumeFile, resumeText }) => {
+    const formData = new FormData()
+    formData.append("jobDescription", jobDescription)
+    formData.append("selfDescription", selfDescription)
+    if (resumeFile) {
+        formData.append("resume", resumeFile)
+    } else if (resumeText) {
+        formData.append("resume", resumeText)
+    }
+
+    const response = await api.post("/api/interview/resume-html", formData, {
+        headers: {
+            "Content-Type": "multipart/form-data"
+        }
+    })
+    return response.data
+}
+
 // ── Mock Interview Service Functions ───────────────────────────────────────────
 
 export const startMockInterview = async (reportId) => {

@@ -302,7 +302,7 @@ async function generatePdfFromHtml(htmlContent) {
     }
 }
 
-async function generateResumePdf({ resume, selfDescription, jobDescription }) {
+async function generateResumeHtml({ resume, selfDescription, jobDescription }) {
     try {
         const prompt = `You are an expert professional resume writer with deep knowledge of ATS systems and hiring practices. Generate a TAILORED resume for this candidate.
 
@@ -382,7 +382,7 @@ REMEMBER:
 
         const systemInstruction = "You are an expert professional resume writer and ATS specialist. Generate only valid JSON with comprehensive, tailored, achievement-focused resume HTML. Ensure the resume is ATS-friendly, professional, and tailored to the specific job description. Include detailed content with strong achievements and metrics.";
 
-        console.log("Calling AI for resume generation...");
+        console.log("Calling AI for resume HTML generation...");
         const raw = await callAi(prompt, systemInstruction, true);
 
         console.log("Parsing response...");
@@ -398,8 +398,18 @@ REMEMBER:
             throw new Error("Resume HTML is empty or not provided");
         }
 
-        console.log("HTML validated. Converting to PDF...");
-        const pdfBuffer = await generatePdfFromHtml(parsed.html);
+        return { html: parsed.html };
+    } catch (error) {
+        console.error("Error in generateResumeHtml:", error);
+        throw error;
+    }
+}
+
+async function generateResumePdf({ resume, selfDescription, jobDescription }) {
+    try {
+        const { html } = await generateResumeHtml({ resume, selfDescription, jobDescription });
+        console.log("HTML generated. Converting to PDF...");
+        const pdfBuffer = await generatePdfFromHtml(html);
 
         if (!pdfBuffer || pdfBuffer.length === 0) {
             throw new Error("PDF buffer is empty after generation");
@@ -412,4 +422,4 @@ REMEMBER:
     }
 }
 
-module.exports = { generateInterviewReport, evaluateMockAnswer, generateResumePdf, generatePdfFromHtml };
+module.exports = { generateInterviewReport, evaluateMockAnswer, generateResumeHtml, generateResumePdf, generatePdfFromHtml };

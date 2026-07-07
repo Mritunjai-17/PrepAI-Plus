@@ -75,6 +75,16 @@ const Home = () => {
     return (
         <div className='home-page'>
 
+            {/* Top Navigation */}
+            <div className="top-navbar" style={{ width: '100%', maxWidth: '1000px', display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginBottom: '1rem', zIndex: 11 }}>
+                <button 
+                    onClick={() => navigate('/dashboard')} 
+                    style={{ background: 'rgba(255, 45, 120, 0.1)', border: '1px solid rgba(255, 45, 120, 0.3)', color: '#ff2d78', padding: '0.5rem 1.25rem', borderRadius: '0.5rem', cursor: 'pointer', fontWeight: 600 }}
+                >
+                    📊 View Dashboard & History
+                </button>
+            </div>
+
             {/* Page Header */}
             <header className='page-header'>
                 <h1>Create Your Custom <span className='highlight'>Interview Plan</span></h1>

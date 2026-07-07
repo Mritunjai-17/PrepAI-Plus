@@ -21,6 +21,13 @@ interviewRouter.post('/', authMiddleware.authUser, upload.single('resume'), inte
 interviewRouter.post('/resume-pdf', authMiddleware.authUser, upload.single('resume'), interviewController.generateResumePdfController);
 
 /**
+ * @route POST /api/interview/resume-html
+ * @description Generate a tailored resume HTML string based on job description and candidate profile
+ * @access Private (Requires authentication)
+ */
+interviewRouter.post('/resume-html', authMiddleware.authUser, upload.single('resume'), interviewController.generateResumeHtmlController);
+
+/**
  * @route GET /api/interview
  * @description Get all interview reports for the authenticated user
  * @access Private
