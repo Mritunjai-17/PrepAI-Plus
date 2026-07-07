@@ -1,14 +1,83 @@
 const dotenv = require("dotenv");
 dotenv.config();
 
+const { GoogleGenAI } = require("@google/genai");
 const Groq = require("groq-sdk");
 const { z } = require("zod");
 const puppeteer = require("puppeteer");
-// import chalk from "chalk";
 
-const groq = new Groq({
-    apiKey: process.env.GROQ_API_KEY,
-});
+// Initialize AI clients if keys are present
+let geminiClient = null;
+if (process.env.GEMINI_API_KEY) {
+    geminiClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+}
+
+let groqClient = null;
+if (process.env.GROQ_API_KEY) {
+    groqClient = new Groq({ apiKey: process.env.GROQ_API_KEY });
+}
+
+// Helper function to call AI
+async function callAi(prompt, systemInstruction, expectedJson = true) {
+    if (geminiClient) {
+        console.log("Using Gemini AI client (gemini-2.5-flash)...");
+        try {
+            const config = {};
+            if (expectedJson) {
+                config.responseMimeType = "application/json";
+            }
+            if (systemInstruction) {
+                config.systemInstruction = systemInstruction;
+            }
+
+            const response = await geminiClient.models.generateContent({
+                model: "gemini-2.5-flash",
+                contents: prompt,
+                config: config
+            });
+
+            const text = response.text;
+            if (!text) {
+                throw new Error("Gemini returned an empty response");
+            }
+            return text;
+        } catch (error) {
+            console.error("Gemini call failed, checking for Groq fallback...", error);
+            if (!groqClient) throw error;
+        }
+    }
+
+    if (groqClient) {
+        console.log("Using Groq AI client (llama-3.3-70b-versatile)...");
+        const options = {
+            model: "llama-3.3-70b-versatile",
+            temperature: 0.3,
+            messages: [
+                {
+                    role: "system",
+                    content: systemInstruction || "You are a helpful AI assistant."
+                },
+                {
+                    role: "user",
+                    content: prompt
+                }
+            ]
+        };
+
+        if (expectedJson) {
+            options.response_format = { type: "json_object" };
+        }
+
+        const completion = await groqClient.chat.completions.create(options);
+        const text = completion.choices?.[0]?.message?.content;
+        if (!text) {
+            throw new Error("Groq returned an empty response");
+        }
+        return text;
+    }
+
+    throw new Error("No AI providers configured. Please set GEMINI_API_KEY or GROQ_API_KEY in your env file.");
+}
 
 const interviewReportSchema = z.object({
     matchScore: z.number().describe("A score between 0 and 100 indicating how well the candidate's profile matches the job describe"),
@@ -32,14 +101,9 @@ const interviewReportSchema = z.object({
         tasks: z.array(z.string()).describe("List of tasks to be done on this day to follow the preparation plan, e.g. read a specific book or article, solve a set of problems, watch a video etc.")
     })).describe("A day-wise preparation plan for the candidate to follow in order to prepare for the interview effectively"),
     title: z.string().describe("The title of the job for which the interview report is generated"),
-})
+});
 
 async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
-
-    if (!process.env.GROQ_API_KEY) {
-        throw new Error("Missing GROQ_API_KEY in environment variables");
-    }
-
     const prompt = `You are an expert interview coach and hiring manager. Generate a COMPREHENSIVE interview report for a candidate applying for a position.
 
 CANDIDATE PROFILE:
@@ -127,33 +191,68 @@ IMPORTANT:
 - Each answer should be 2-3 sentences minimum with concrete details
 - Preparation plan should be 10+ days with 3-5 tasks per day
 - All content should be highly specific to the job description and candidate profile
-- Make sure tasks are actionable with specific resources or platforms when possible`
+- Make sure tasks are actionable with specific resources or platforms when possible`;
 
-    const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-        messages: [
-            {
-                role: "system",
-                content: "You are an expert interview coach and hiring manager. Always return strictly valid JSON only. Generate comprehensive, detailed, and specific content with many interview questions and a detailed preparation plan. Be thorough in your analysis and recommendations."
-            },
-            {
-                role: "user",
-                content: prompt,
-            },
-        ],
-    });
-
-    const raw = completion.choices?.[0]?.message?.content;
-
-    if (!raw) {
-        throw new Error("Groq returned an empty response");
+    const systemInstruction = "You are an expert interview coach and hiring manager. Always return strictly valid JSON only. Generate comprehensive, detailed, and specific content with many interview questions and a detailed preparation plan. Be thorough in your analysis and recommendations.";
+    
+    const raw = await callAi(prompt, systemInstruction, true);
+    let parsed;
+    try {
+        parsed = JSON.parse(raw);
+    } catch (e) {
+        console.error("JSON parse error. Raw response:", raw.substring(0, 500));
+        throw new Error(`Failed to parse AI response as JSON: ${e.message}`);
     }
 
-    const parsed = JSON.parse(raw);
-
     return interviewReportSchema.parse(parsed);
+}
+
+// ── Mock Interview Evaluation ──────────────────────────────────────────────────
+
+const mockEvaluationSchema = z.object({
+    score: z.number().min(1).max(10).describe("A grade from 1 to 10 for the user's answer"),
+    feedback: z.string().describe("Constructive feedback for the user, highlighting strengths and weaknesses of their answer"),
+    improvedAnswer: z.string().describe("A highly polished, ideal model version of the answer incorporating the user's details and best practices")
+});
+
+async function evaluateMockAnswer({ question, intention, modelAnswer, userAnswer }) {
+    const prompt = `You are an expert technical interviewer and coach. Evaluate the candidate's response to the following interview question:
+
+QUESTION:
+${question}
+
+INTERVIEWER INTENTION:
+${intention}
+
+REFERENCE MODEL ANSWER:
+${modelAnswer}
+
+CANDIDATE'S ACTUAL ANSWER:
+${userAnswer}
+
+Provide an honest, professional evaluation of the candidate's answer.
+Grade the answer out of 10. Give specific constructive feedback highlighting strengths and areas for improvement.
+Then, write an "improved version" of the candidate's answer. This should build on their answer but make it polished, structured, and complete.
+
+Return ONLY valid JSON in the following format:
+{
+  "score": number (1 to 10),
+  "feedback": "Your constructive critique detailing strengths and weaknesses.",
+  "improvedAnswer": "The polished, professional response they should have given."
+}`;
+
+    const systemInstruction = "You are an expert interviewer. Always evaluate user answers constructively and return strictly valid JSON matching the requested schema.";
+
+    const raw = await callAi(prompt, systemInstruction, true);
+    let parsed;
+    try {
+        parsed = JSON.parse(raw);
+    } catch (e) {
+        console.error("JSON parse error. Raw response:", raw.substring(0, 500));
+        throw new Error(`Failed to parse AI evaluation response as JSON: ${e.message}`);
+    }
+
+    return mockEvaluationSchema.parse(parsed);
 }
 
 // ── PDF Generation Functions ───────────────────────────────────────────────────
@@ -205,14 +304,6 @@ async function generatePdfFromHtml(htmlContent) {
 
 async function generateResumePdf({ resume, selfDescription, jobDescription }) {
     try {
-        if (!process.env.GROQ_API_KEY) {
-            throw new Error("Missing GROQ_API_KEY in environment variables");
-        }
-
-        const resumePdfSchema = z.object({
-            html: z.string().describe("The HTML content of the resume which can be converted to PDF using puppeteer")
-        });
-
         const prompt = `You are an expert professional resume writer with deep knowledge of ATS systems and hiring practices. Generate a TAILORED resume for this candidate.
 
 CANDIDATE PROFILE:
@@ -289,46 +380,26 @@ REMEMBER:
 - Make it look professional but natural
 - Include all relevant information that matches the job requirements`;
 
-        console.log("Calling Groq API for resume generation...");
-        const completion = await groq.chat.completions.create({
-            model: "llama-3.3-70b-versatile",
-            temperature: 0.4,
-            response_format: { type: "json_object" },
-            messages: [
-                {
-                    role: "system",
-                    content: "You are an expert professional resume writer and ATS specialist. Generate only valid JSON with comprehensive, tailored, achievement-focused resume HTML. Ensure the resume is ATS-friendly, professional, and tailored to the specific job description. Include detailed content with strong achievements and metrics."
-                },
-                {
-                    role: "user",
-                    content: prompt
-                }
-            ]
-        });
+        const systemInstruction = "You are an expert professional resume writer and ATS specialist. Generate only valid JSON with comprehensive, tailored, achievement-focused resume HTML. Ensure the resume is ATS-friendly, professional, and tailored to the specific job description. Include detailed content with strong achievements and metrics.";
 
-        const raw = completion.choices?.[0]?.message?.content;
+        console.log("Calling AI for resume generation...");
+        const raw = await callAi(prompt, systemInstruction, true);
 
-        if (!raw) {
-            throw new Error("Groq returned an empty response for resume generation");
-        }
-
-        console.log("Parsing Groq response...");
+        console.log("Parsing response...");
         let parsed;
         try {
             parsed = JSON.parse(raw);
         } catch (e) {
             console.error("JSON parse error. Raw response:", raw.substring(0, 500));
-            throw new Error(`Failed to parse Groq response as JSON: ${e.message}`);
+            throw new Error(`Failed to parse AI response as JSON: ${e.message}`);
         }
 
-        const validated = resumePdfSchema.parse(parsed);
-
-        if (!validated.html) {
+        if (!parsed.html) {
             throw new Error("Resume HTML is empty or not provided");
         }
 
         console.log("HTML validated. Converting to PDF...");
-        const pdfBuffer = await generatePdfFromHtml(validated.html);
+        const pdfBuffer = await generatePdfFromHtml(parsed.html);
 
         if (!pdfBuffer || pdfBuffer.length === 0) {
             throw new Error("PDF buffer is empty after generation");
@@ -341,6 +412,4 @@ REMEMBER:
     }
 }
 
-
-
-module.exports = { generateInterviewReport, generateResumePdf, generatePdfFromHtml };
+module.exports = { generateInterviewReport, evaluateMockAnswer, generateResumePdf, generatePdfFromHtml };
