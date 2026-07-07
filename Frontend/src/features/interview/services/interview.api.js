@@ -1,9 +1,9 @@
 import axios from "axios";
 
 const api = axios.create({
-    baseURL: "https://prepai-1zor.onrender.com",
+    baseURL: import.meta.env.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:5000' : 'https://prepai-1zor.onrender.com'),
     withCredentials: true,
-})
+});
 
 const downloadArrayBufferPdf = (arrayBuffer, fileName) => {
     const blob = new Blob([ arrayBuffer ], { type: 'application/pdf' })
@@ -80,7 +80,6 @@ const buildFallbackResumePdf = async ({ jobDescription, selfDescription, resumeT
  * @description Service to generate interview report based on user self description, resume and job description.
  */
 export const generateInterviewReport = async ({ jobDescription, selfDescription, resumeFile }) => {
-
     const formData = new FormData()
     formData.append("jobDescription", jobDescription)
     formData.append("selfDescription", selfDescription)
@@ -93,7 +92,6 @@ export const generateInterviewReport = async ({ jobDescription, selfDescription,
     })
 
     return response.data
-
 }
 
 
@@ -102,7 +100,6 @@ export const generateInterviewReport = async ({ jobDescription, selfDescription,
  */
 export const getInterviewReportById = async (interviewId) => {
     const response = await api.get(`/api/interview/report/${interviewId}`)
-
     return response.data
 }
 
@@ -112,7 +109,6 @@ export const getInterviewReportById = async (interviewId) => {
  */
 export const getAllInterviewReports = async () => {
     const response = await api.get("/api/interview/")
-
     return response.data
 }
 
@@ -144,4 +140,38 @@ export const generateResumePdf = async ({ jobDescription, selfDescription, resum
         await buildFallbackResumePdf({ jobDescription, selfDescription, resumeText })
         return { fallbackUsed: true }
     }
+}
+
+// ── Mock Interview Service Functions ───────────────────────────────────────────
+
+export const startMockInterview = async (reportId) => {
+    const response = await api.post("/api/interview/mock/start", { reportId });
+    return response.data;
+}
+
+export const submitMockAnswer = async ({ mockId, questionType, question, intention, modelAnswer, userAnswer }) => {
+    const response = await api.post("/api/interview/mock/answer", {
+        mockId,
+        questionType,
+        question,
+        intention,
+        modelAnswer,
+        userAnswer
+    });
+    return response.data;
+}
+
+export const completeMockInterview = async (mockId) => {
+    const response = await api.post("/api/interview/mock/complete", { mockId });
+    return response.data;
+}
+
+export const getMockHistory = async () => {
+    const response = await api.get("/api/interview/mock/history");
+    return response.data;
+}
+
+export const getMockById = async (mockId) => {
+    const response = await api.get(`/api/interview/mock/${mockId}`);
+    return response.data;
 }
