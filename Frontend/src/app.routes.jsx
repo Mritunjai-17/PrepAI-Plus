@@ -5,6 +5,8 @@ import Protected from "./features/auth/components/Protected";
 import Home from "./features/interview/pages/home";
 import Interview from "./features/interview/pages/interview";
 import Landing from "./features/landing/pages/landing";
+import MockInterview from "./features/interview/pages/mock-interview";
+import HistoryDashboard from "./features/interview/pages/history";
 
 
 export const router = createBrowserRouter([
@@ -27,5 +29,13 @@ export const router = createBrowserRouter([
     {
         path:"/interview/:interviewId",
         element: <Protected><Interview /></Protected>
+    },
+    {
+        path: "/dashboard",
+        element: <Protected><HistoryDashboard /></Protected>
+    },
+    {
+        path: "/mock-interview/:reportId",
+        element: <Protected><MockInterview /></Protected>
     }
 ])
